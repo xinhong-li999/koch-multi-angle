@@ -2,7 +2,7 @@
 
 **5 个独立缩进角度** — 探索传统固定 60° 科赫曲线之外的无限可能。
 
-[🌐 **在线交互式生成器**](https://xinhong-li999.github.io/koch-curve-generator/) (GitHub Pages)
+[🌐 **在线交互式生成器**](https://xinhong-li999.github.io/koch-multi-angle/) (GitHub Pages)
 
 ---
 
@@ -24,7 +24,7 @@
 
 ### 🌐 交互式浏览器工具
 
-打开 [index.html](index.html) 或访问 [GitHub Pages](https://xinhong-li999.github.io/koch-curve-generator/)：
+打开 [index.html](index.html) 或访问 [GitHub Pages](https://xinhong-li999.github.io/koch-multi-angle/)：
 - 5 个颜色编码滑块实时调整角度
 - 滚轮缩放 + 拖拽平移
 - 8 个预设配置一键切换
@@ -108,7 +108,7 @@ python koch_geometry.py  # 运行演示
 ## 项目结构
 
 ```
-koch-curve-generator/
+koch-multi-angle/
 ├── index.html          # 交互式 Web 生成器
 ├── koch_geometry.py    # 独立 Python 模块（numpy 可选）
 └── README.md
