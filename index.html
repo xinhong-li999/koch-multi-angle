@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>二阶科赫曲线生成器 — 5 角度独立控制</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --border: #334155;
+    --accent0: #a78bfa; /* θ₀ purple */
+    --accent1: #60a5fa; /* θ₁ blue   */
+    --accent2: #34d399; /* θ₂ green  */
+    --accent3: #fbbf24; /* θ₃ amber  */
+    --accent4: #f87171; /* θ₄ red    */
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    height: 100vh; overflow: hidden;
+    display: flex;
+  }
+
+  /* ---- Canvas Panel ---- */
+  .canvas-panel {
+    flex: 1; display: flex; flex-direction: column;
+    position: relative; min-width: 0;
+  }
+  .canvas-header {
+    padding: 10px 20px;
+    font-size: 13px; color: var(--muted);
+    border-bottom: 1px solid var(--border);
+    display: flex; gap: 20px; align-items: center;
+  }
+  canvas {
+    flex: 1; display: block;
+    cursor: grab;
+  }
+  canvas:active { cursor: grabbing; }
+  .legend {
+    position: absolute; bottom: 16px; left: 20px;
+    display: flex; flex-direction: column; gap: 4px;
+    font-size: 12px;
+  }
+  .legend-row { display:flex; align-items:center; gap:8px; }
+  .legend-swatch { width:14px; height:3px; border-radius:2px; }
+
+  /* ---- Controls Panel ---- */
+  .ctrl-panel {
+    width: 360px; background: var(--panel);
+    border-left: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow-y: auto;
+  }
+  .ctrl-header {
+    padding: 20px 24px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ctrl-header h1 { font-size: 20px; font-weight: 700; }
+  .ctrl-header p  { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  .slider-group {
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+  }
+  .slider-group.order1 { border-left: 3px solid var(--accent0); }
+  .slider-group.seg1   { border-left: 3px solid var(--accent1); }
+  .slider-group.seg2   { border-left: 3px solid var(--accent2); }
+  .slider-group.seg3   { border-left: 3px solid var(--accent3); }
+  .slider-group.seg4   { border-left: 3px solid var(--accent4); }
+
+  .slider-label {
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: 6px;
+  }
+  .slider-label .name { font-weight: 600; font-size: 14px; }
+  .slider-label .desc { font-size: 11px; color: var(--muted); }
+  .slider-label .val  {
+    font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums;
+    min-width: 48px; text-align: right;
+  }
+
+  input[type=range] {
+    -webkit-appearance: none; width: 100%; height: 6px;
+    border-radius: 3px; outline: none; cursor: pointer;
+    margin: 4px 0;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid var(--panel); cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0,0,0,.3);
+  }
+  .s0::-webkit-slider-runnable-track { background: var(--accent0); }
+  .s0::-webkit-slider-thumb { background: var(--accent0); }
+  .s1::-webkit-slider-runnable-track { background: var(--accent1); }
+  .s1::-webkit-slider-thumb { background: var(--accent1); }
+  .s2::-webkit-slider-runnable-track { background: var(--accent2); }
+  .s2::-webkit-slider-thumb { background: var(--accent2); }
+  .s3::-webkit-slider-runnable-track { background: var(--accent3); }
+  .s3::-webkit-slider-thumb { background: var(--accent3); }
+  .s4::-webkit-slider-runnable-track { background: var(--accent4); }
+  .s4::-webkit-slider-thumb { background: var(--accent4); }
+
+  .presets {
+    padding: 16px 24px;
+    display: flex; flex-wrap: wrap; gap: 8px;
+  }
+  .presets button {
+    padding: 6px 14px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text);
+    font-size: 12px; cursor: pointer; transition: .15s;
+  }
+  .presets button:hover { border-color: var(--muted); background: #1e293b; }
+
+  .info-bar {
+    padding: 16px 24px; font-size: 11px; color: var(--muted);
+    border-top: 1px solid var(--border); margin-top: auto;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .info-bar span { font-variant-numeric: tabular-nums; }
+
+  .order-divider {
+    padding: 8px 24px; font-size: 11px; color: var(--muted);
+    text-transform: uppercase; letter-spacing: 1px;
+  }
+</style>
+</head>
+<body>
+
+<div class="canvas-panel">
+  <div class="canvas-header">
+    <span>🖱 滚轮缩放 &nbsp;|&nbsp; 拖拽平移</span>
+    <span style="margin-left:auto">Total length ratio: <strong id="len-ratio">—</strong></span>
+  </div>
+  <canvas id="canvas"></canvas>
+  <div class="legend">
+    <div class="legend-row"><span class="legend-swatch" style="background:var(--accent1)"></span> θ₁ 左臂段</div>
+    <div class="legend-row"><span class="legend-swatch" style="background:var(--accent2)"></span> θ₂ 左三角边</div>
+    <div class="legend-row"><span class="legend-swatch" style="background:var(--accent3)"></span> θ₃ 右三角边</div>
+    <div class="legend-row"><span class="legend-swatch" style="background:var(--accent4)"></span> θ₄ 右臂段</div>
+  </div>
+</div>
+
+<div class="ctrl-panel">
+  <div class="ctrl-header">
+    <h1>二阶 Koch 曲线</h1>
+    <p>5 个独立缩进角度 — 拖动滑块实时探索曲线形状</p>
+  </div>
+
+  <div class="slider-group order1">
+    <div class="slider-label">
+      <div><span class="name" style="color:var(--accent0)">θ₀</span> <span class="desc">1阶 · 中间大三角</span></div>
+      <span class="val" style="color:var(--accent0)" id="val0">60°</span>
+    </div>
+    <input type="range" class="s0" min="1" max="179" value="60" step="0.5" id="s0">
+  </div>
+
+  <div class="order-divider">2阶 · 从左到右四段各自缩进</div>
+
+  <div class="slider-group seg1">
+    <div class="slider-label">
+      <div><span class="name" style="color:var(--accent1)">θ₁</span> <span class="desc">左臂 A→P₁</span></div>
+      <span class="val" style="color:var(--accent1)" id="val1">60°</span>
+    </div>
+    <input type="range" class="s1" min="1" max="179" value="60" step="0.5" id="s1">
+  </div>
+
+  <div class="slider-group seg2">
+    <div class="slider-label">
+      <div><span class="name" style="color:var(--accent2)">θ₂</span> <span class="desc">左三角边 P₁→C</span></div>
+      <span class="val" style="color:var(--accent2)" id="val2">60°</span>
+    </div>
+    <input type="range" class="s2" min="1" max="179" value="60" step="0.5" id="s2">
+  </div>
+
+  <div class="slider-group seg3">
+    <div class="slider-label">
+      <div><span class="name" style="color:var(--accent3)">θ₃</span> <span class="desc">右三角边 C→P₂</span></div>
+      <span class="val" style="color:var(--accent3)" id="val3">60°</span>
+    </div>
+    <input type="range" class="s3" min="1" max="179" value="60" step="0.5" id="s3">
+  </div>
+
+  <div class="slider-group seg4">
+    <div class="slider-label">
+      <div><span class="name" style="color:var(--accent4)">θ₄</span> <span class="desc">右臂 P₂→B</span></div>
+      <span class="val" style="color:var(--accent4)" id="val4">60°</span>
+    </div>
+    <input type="range" class="s4" min="1" max="179" value="60" step="0.5" id="s4">
+  </div>
+
+  <div class="presets">
+    <button onclick="setPreset([60,60,60,60,60])">🌟 标准 Koch (全60°)</button>
+    <button onclick="setPreset([80,40,70,30,60])">🎭 不对称探索</button>
+    <button onclick="setPreset([40,80,80,80,80])">🔺 尖峰三角</button>
+    <button onclick="setPreset([120,40,120,120,40])">🏔 宽峰+尖臂</button>
+    <button onclick="setPreset([30,60,10,150,60])">🌈 极端混合</button>
+    <button onclick="setPreset([90,90,90,90,90])">📐 全直角</button>
+    <button onclick="setPreset([60,100,60,60,100])">🐍 宽臂蛇形</button>
+    <button onclick="setPreset([179,179,60,60,179])">➖ 近直线</button>
+  </div>
+
+  <div class="info-bar">
+    <div>线段总数: <strong id="info-segments">—</strong></div>
+    <div>曲线总长 / 基长: <strong id="info-ratio">—</strong></div>
+    <div style="margin-top:8px; color:#64748b">
+      缩进角度 θ = apex 角（等腰三角形顶点处角度）<br>
+      θ→0° 极高尖峰 &nbsp;|&nbsp; θ=60° 标准Koch &nbsp;|&nbsp; θ→180° 趋平
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── Geometry ────────────────────────────────────────────
+function kochSegment(pStart, pEnd, thetaDeg) {
+  const vecX = pEnd.x - pStart.x;
+  const vecY = pEnd.y - pStart.y;
+  const len = Math.sqrt(vecX*vecX + vecY*vecY);
+  if (len < 1e-9) {
+    const p = {...pStart};
+    return [p, p, p, p, {...pEnd}];
+  }
+  const ux = vecX/len, uy = vecY/len;
+  const nx = -uy, ny = ux;   // 90° CCW → screen: points UP
+
+  const p1 = { x: pStart.x + vecX/3, y: pStart.y + vecY/3 };
+  const p2 = { x: pStart.x + 2*vecX/3, y: pStart.y + 2*vecY/3 };
+
+  const thetaRad = thetaDeg * Math.PI / 180;
+  const height = (len/6) / Math.tan(thetaRad/2);
+
+  const midX = (p1.x + p2.x)/2, midY = (p1.y + p2.y)/2;
+  const c = { x: midX + nx*height, y: midY + ny*height };
+
+  return [pStart, p1, c, p2, pEnd];
+}
+
+function generateCurve(thetas, baseLen) {
+  const A = {x:0, y:0}, B = {x:baseLen, y:0};
+
+  // Order 1: one Koch iteration with θ₀
+  const o1 = kochSegment(A, B, thetas[0]);  // [A, P1, C, P2, B]
+
+  // Order 2: each of the 4 segments gets its own θ
+  const segs = [
+    kochSegment(o1[0], o1[1], thetas[1]), // A→P1   θ₁
+    kochSegment(o1[1], o1[2], thetas[2]), // P1→C   θ₂
+    kochSegment(o1[2], o1[3], thetas[3]), // C→P2   θ₃
+    kochSegment(o1[3], o1[4], thetas[4]), // P2→B   θ₄
+  ];
+
+  // Merge, deduplicating segment boundaries
+  const o2 = [...segs[0]];
+  for (let s = 1; s < 4; s++) {
+    for (let i = 1; i < segs[s].length; i++) o2.push(segs[s][i]);
+  }
+
+  return { order1: o1, order2: o2, segs, A, B };
+}
+
+function curveLength(pts) {
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const dx = pts[i].x - pts[i-1].x, dy = pts[i].y - pts[i-1].y;
+    total += Math.sqrt(dx*dx + dy*dy);
+  }
+  return total;
+}
+
+// ─── Rendering ───────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+const COLORS = ['#a78bfa', '#60a5fa', '#34d399', '#fbbf24', '#f87171'];
+
+let view = { ox: 0, oy: 0, scale: 1 };
+let dragging = false, dragX = 0, dragY = 0;
+
+function resize() {
+  const rect = canvas.parentElement.getBoundingClientRect();
+  canvas.width = rect.width * devicePixelRatio;
+  canvas.height = (rect.height - 42) * devicePixelRatio;
+  canvas.style.width = rect.width + 'px';
+  canvas.style.height = (rect.height - 42) + 'px';
+  draw();
+}
+window.addEventListener('resize', resize);
+
+function draw() {
+  const thetas = [];
+  for (let i = 0; i < 5; i++) thetas.push(parseFloat(document.getElementById('s'+i).value));
+  const baseLen = 300;
+  const { order1, order2, segs, A, B } = generateCurve(thetas, baseLen);
+
+  // Compute bounding box over everything
+  const allPts = [...order2, ...order1, A, B];
+  let minX=Infinity, maxX=-Infinity, minY=Infinity, maxY=-Infinity;
+  for (const p of allPts) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+  }
+  const bw = maxX - minX || 1, bh = maxY - minY || 1;
+  const cx = (minX + maxX)/2, cy = (minY + maxY)/2;
+
+  const dpr = devicePixelRatio;
+  const W = canvas.width / dpr, H = canvas.height / dpr;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  ctx.scale(dpr, dpr);
+
+  const fitScale = Math.min(W/bw, H/bh) * 0.82 * view.scale;
+  function tx(x) { return W/2 + (x - cx + view.ox) * fitScale; }
+  function ty(y) { return H/2 - (y - cy + view.oy) * fitScale; }  // flip Y
+
+  // ── Base line (order 0) ──
+  ctx.strokeStyle = '#334155'; ctx.lineWidth = 2;
+  ctx.setLineDash([8, 6]);
+  ctx.beginPath(); ctx.moveTo(tx(A.x), ty(A.y)); ctx.lineTo(tx(B.x), ty(B.y)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  // ── Order 1 reference (dashed thin) ──
+  ctx.strokeStyle = COLORS[0] + '55'; ctx.lineWidth = 1.5;
+  ctx.setLineDash([5, 8]);
+  ctx.beginPath(); ctx.moveTo(tx(order1[0].x), ty(order1[0].y));
+  for (let i=1;i<order1.length;i++) ctx.lineTo(tx(order1[i].x), ty(order1[i].y));
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // ── Order 2 segments (colored) ──
+  for (let s = 0; s < 4; s++) {
+    ctx.strokeStyle = COLORS[s+1]; ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    const pts = segs[s];
+    ctx.moveTo(tx(pts[0].x), ty(pts[0].y));
+    for (let i=1;i<pts.length;i++) ctx.lineTo(tx(pts[i].x), ty(pts[i].y));
+    ctx.stroke();
+  }
+
+  // ── Endpoint dots ──
+  ctx.fillStyle = '#e2e8f0';
+  [A, B].forEach(p => {
+    ctx.beginPath(); ctx.arc(tx(p.x), ty(p.y), 5, 0, Math.PI*2); ctx.fill();
+  });
+  ctx.fillStyle = COLORS[0];
+  const o1mid = order1[2]; // C point
+  ctx.beginPath(); ctx.arc(tx(o1mid.x), ty(o1mid.y), 4, 0, Math.PI*2); ctx.fill();
+
+  // ── Label A, B ──
+  ctx.fillStyle = '#94a3b8'; ctx.font = '13px "Segoe UI", system-ui';
+  ctx.fillText('A', tx(A.x)-16, ty(A.y)+18);
+  ctx.fillText('B', tx(B.x)+6, ty(B.y)+18);
+
+  ctx.restore();
+
+  // ── Update info ──
+  document.getElementById('len-ratio').textContent =
+    (curveLength(order2)/baseLen).toFixed(4);
+  document.getElementById('info-segments').textContent =
+    (order2.length - 1) + ' / ' + (Math.pow(4,2));
+  document.getElementById('info-ratio').textContent =
+    (curveLength(order2)/baseLen).toFixed(4);
+}
+
+// ─── Slider bindings ─────────────────────────────────────
+for (let i = 0; i < 5; i++) {
+  const slider = document.getElementById('s'+i);
+  const valEl = document.getElementById('val'+i);
+  slider.addEventListener('input', () => {
+    valEl.textContent = parseFloat(slider.value).toFixed(1) + '°';
+    draw();
+  });
+}
+
+function setPreset(vals) {
+  for (let i = 0; i < 5; i++) {
+    document.getElementById('s'+i).value = vals[i];
+    document.getElementById('val'+i).textContent = vals[i].toFixed(1) + '°';
+  }
+  draw();
+}
+
+// ─── Zoom & Pan ──────────────────────────────────────────
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const zoom = e.deltaY < 0 ? 1.12 : 1/1.12;
+  view.scale = Math.max(0.2, Math.min(8, view.scale * zoom));
+  draw();
+}, {passive:false});
+
+canvas.addEventListener('mousedown', e => {
+  dragging = true; dragX = e.clientX; dragY = e.clientY;
+});
+window.addEventListener('mousemove', e => {
+  if (!dragging) return;
+  const dpr = devicePixelRatio;
+  const W = canvas.width/dpr, H = canvas.height/dpr;
+  const fitScale = Math.min(W/300, H/200) * 0.82 * view.scale;
+  view.ox += (e.clientX - dragX) / fitScale;
+  view.oy -= (e.clientY - dragY) / fitScale;
+  dragX = e.clientX; dragY = e.clientY;
+  draw();
+});
+window.addEventListener('mouseup', () => { dragging = false; });
+
+// ─── Init ────────────────────────────────────────────────
+resize();
+draw();
+</script>
+</body>
+</html>
